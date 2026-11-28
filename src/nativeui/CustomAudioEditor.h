@@ -5,7 +5,8 @@
 #include "RNBO_JuceAudioProcessor.h"
 #include "KnobBinaryData.h"
 
-// Disegna il knob usando il tuo PNG, ruotato in base al valore.
+// Usa il tuo PNG con 2 fotogrammi (-45 gradi = Cycle, +45 gradi = Saw).
+// Non gira l'immagine: mostra il fotogramma giusto in base al valore.
 class KnobLookAndFeel : public LookAndFeel_V4
 {
 public:
@@ -17,27 +18,33 @@ public:
 
     void drawRotarySlider (Graphics& g, int x, int y, int width, int height,
                            float sliderPosProportional,
-                           float rotaryStartAngle, float rotaryEndAngle,
+                           float /*rotaryStartAngle*/, float /*rotaryEndAngle*/,
                            Slider&) override
     {
         if (knobImage.isNull())
             return;
 
-        // Angolo attuale: va dall'angolo di partenza (-45) a quello di arrivo (+45).
-        const float angle = rotaryStartAngle
-                          + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
+        const int numFrames = 2;
 
-        auto bounds = Rectangle<int> (x, y, width, height).toFloat();
-        const float side = jmin (bounds.getWidth(), bounds.getHeight());
-        auto target = bounds.withSizeKeepingCentre (side, side);
+        // Se l'immagine è più larga che alta, i fotogrammi sono affiancati,
+        // altrimenti sono uno sopra l'altro.
+        const bool horizontal = knobImage.getWidth() >= knobImage.getHeight();
 
-        auto transform = AffineTransform::scale (side / (float) knobImage.getWidth(),
-                                                 side / (float) knobImage.getHeight())
-                             .translated (target.getX(), target.getY())
-                             .rotated (angle, target.getCentreX(), target.getCentreY());
+        const int frameW = horizontal ? knobImage.getWidth() / numFrames : knobImage.getWidth();
+        const int frameH = horizontal ? knobImage.getHeight() : knobImage.getHeight() / numFrames;
+
+        // Valore basso = fotogramma 0 (Cycle), valore alto = fotogramma 1 (Saw)
+        const int frame = sliderPosProportional >= 0.5f ? 1 : 0;
+
+        const int srcX = horizontal ? frame * frameW : 0;
+        const int srcY = horizontal ? 0 : frame * frameH;
+
+        auto frameImage = knobImage.getClippedImage (Rectangle<int> (srcX, srcY, frameW, frameH));
 
         g.setImageResamplingQuality (Graphics::highResamplingQuality);
-        g.drawImageTransformed (knobImage, transform);
+        g.drawImage (frameImage,
+                     Rectangle<float> ((float) x, (float) y, (float) width, (float) height),
+                     RectanglePlacement::centred);
     }
 
 private:
